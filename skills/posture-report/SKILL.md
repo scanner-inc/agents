@@ -1,6 +1,6 @@
 ---
 name: posture-report
-description: Produce a daily Scanner posture report for the analyst's terminal — covers environment, log volume, alert activity (split into actionable / correlation / uncategorized buckets), coverage gaps, and 2-5 specific recommended next moves. Use when the user types `/posture-report`, asks for the "posture report", "daily report", "Scanner digest", "coverage report", "health report", or any variant of "what's our detection coverage looking like". Requires Scanner MCP configured plus SCANNER_API_URL / SCANNER_API_KEY / SCANNER_TENANT_ID env vars for the Detection Rules REST API.
+description: Produce a daily Scanner posture report for the analyst's terminal — covers environment, log volume, alert activity (split into actionable / correlation / uncategorized buckets), coverage gaps, and 2-5 specific recommended next moves. Use when the user types `/posture-report`, asks for the "posture report", "daily report", "Scanner digest", "coverage report", "health report", or any variant of "what's our detection coverage looking like". Requires Scanner MCP configured plus SCANNER_API_URL / SCANNER_API_KEY / SCANNER_TEAM_ID env vars for the Detection Rules REST API.
 ---
 
 # posture-report
@@ -11,7 +11,7 @@ Follow the full procedure in `references/methodology.md`. The short version:
 
 1. **Environment discovery** — Scanner MCP `get_scanner_context`.
 2. **Rule inventory** — run `scripts/list_detection_rules.sh` and aggregate by severity, MITRE tactic/technique, log source, last-fired.
-3. **Recent activity** — Scanner MCP `execute_query` for 24h log volume by source and 24h alert counts grouped by name + severity.
+3. **Recent activity**: Scanner MCP `execute_query` for 24h log volume (from `@index=_usage record_type=indexing_record`, *not* a full-tenant `* | groupbycount` scan) and 24h alert counts grouped by name + severity.
 4. **Gap analysis & recommended next moves** — load `references/mitre_tactics.md` for canonical tag IDs and source slugs, then compute the gap categories described in `references/methodology.md` and produce 2-5 specific recommended next moves.
 
 If `scripts/list_detection_rules.sh` reports `truncated: true`, mention it in the report.
@@ -20,9 +20,11 @@ If `scripts/list_detection_rules.sh` reports `truncated: true`, mention it in th
 
 The detection rules API needs these. The script will exit 1 with a clear message if any are missing — relay it verbatim.
 
-- `SCANNER_API_URL` — e.g. `https://api.example.scanner.dev` (no trailing slash)
-- `SCANNER_API_KEY` — bearer token with read access to `/v1/detection_rule`
-- `SCANNER_TENANT_ID` — tenant UUID
+- `SCANNER_API_URL` — e.g. `https://api.example.scanner.dev` (no trailing slash). Scanner UI: **Settings → API Keys** (the "team API URL").
+- `SCANNER_API_KEY` — bearer token with read access to `/v1/detection_rule`. Scanner UI: **Settings → API Keys**.
+- `SCANNER_TEAM_ID` — the **Team ID**: **Settings → General → "Team ID"**. It is also the UUID in the settings URL, e.g. `app.scanner.dev/teams/<TEAM_ID>/settings/overview`. The script falls back to the older `SCANNER_TENANT_ID` if that is what the user has set.
+
+**If the user asks where to find this, answer "it's your Team ID" immediately.** `tenant_id` is the REST API's current name for the value; the web app never uses the word "tenant" and has no field labelled "Tenant ID". Do not send the user browsing Settings pages looking for one. When telling a user which variable to set, always say `SCANNER_TEAM_ID` (that is the name Scanner is standardising on), and mention `SCANNER_TENANT_ID` only to reassure someone who already has it set.
 
 Scanner MCP is a separate prerequisite (must be configured in Claude Code's MCP settings).
 
@@ -46,17 +48,17 @@ The report goes to the terminal as plain markdown. Use this exact structure; tri
 > <One-line headline verdict in plain English. Lead with the actionable alert count first if any are present (that's what determines whether someone gets paged); otherwise lead with the dominant data/coverage story. e.g. "0 actionable alerts in the 24h window; ingestion healthy, but 4 of 14 MITRE tactics uncovered.">
 
 ## Environment
-<N> active · <N> staging · <N> paused · MITRE <N>/14 tactics · ~<N> techniques
+<N> active · <N> staging · <N> paused · MITRE <N>/14 tactics confirmed (<N> unresolved) · ~<N> techniques     ← drop the "(<N> unresolved)" part when no correlation's coverage is unresolved or blocked
 Indices: <comma-separated list from get_scanner_context>
 
 ## Log Volume (24h)
 ```
-source_type     events
-aws:ecs         211,882,791
-aws:cloudtrail  107,253,269
-aws:lambda       74,427,683
+index              source_type        bytes      events
+app-logs           custom:generic    599 GB  662,379,054
+global-cloudtrail  aws:cloudtrail    411 GB  156,382,271
+vpc-flow           aws:vpc_flow       85 GB   59,421,882
 ```
-(One row per source_type with non-zero volume, ordered by volume descending, max 5 rows. Right-align the events column with spaces.)
+(One row per index and source type with non-zero volume, ordered by bytes descending, max 5 rows. Right-align both numeric columns with spaces. Source: the `_usage` query in `references/methodology.md` — never a full-tenant `* | groupbycount` scan, which costs the tenant's whole daily ingest to produce less. Flag any index over 1 TB/day inline, since that changes what later queries can afford.)
 
 ## Alert Activity (24h)
 Actionable: <N> alerts (Fatal <N> · Critical <N> · High <N> · Medium <N>)
@@ -70,8 +72,10 @@ Top firers (24h):
 (Up to 3 rules, mix actionable and correlation as appropriate. Add inline context per row: "active incident", "expected sentinel", "known noise / junk rule", "investigate". If both groups have zero fires, write a single line: "No actionable alerts; no correlation signals in the 24h window.")
 
 ## Coverage Gaps
-- <Each source with volume but no rules — one bullet per source, with the volume and the missing rule category, e.g. "aws:ecs — 212M events/day, zero ECS container-runtime rules">
-- <MITRE tactics with zero or near-zero coverage, cited by canonical tag, e.g. "Zero rules: `tactics.ta0043.reconnaissance`, `tactics.ta0011.command_and_control`. Single rule only: `tactics.ta0008.lateral_movement`, `tactics.ta0009.collection`">
+- <Each source with volume but no **active** rules — one bullet per source, with the volume and the missing rule category, e.g. "aws:ecs — 212M events/day, zero active ECS container-runtime rules (1 paused)". Say "coverage unknown" instead of a gap when an active correlation's constituents can't be resolved>
+- <MITRE tactics with zero or near-zero confirmed active coverage, cited by canonical tag, e.g. "Zero confirmed active coverage: `tactics.ta0043.reconnaissance` (2 paused), `tactics.ta0011.command_and_control`. Single confirmed contributor: `tactics.ta0008.lateral_movement`, `tactics.ta0009.collection`". Report blocked (cannot be satisfied) or unresolved contributors alongside confirmed coverage whenever they exist, for example "1 confirmed, 1 blocked correlation", and list a tactic whose only active contributors are blocked or unresolved as "blocked" or "unknown", not as zero>
+
+(Keep three kinds of contribution distinct throughout: confirmed coverage, blocked active rules, and unknown contributions. See Phase 2 and Phase 4 in `references/methodology.md`.)
 - <Rules with concrete-mismatch suspicion (filter references a `@scnr.source_type` you don't ingest, etc.) — count plus one-line characterization. Do **not** flag rules just because they haven't fired; many of the most valuable rules are rare-event rules that should never fire.>
 
 ## Recommended next moves
@@ -93,7 +97,7 @@ Begin the response with the `📊` line; end with the final *Recommended next mo
 
 Before the first tool call, emit 2-3 lines telling the user what's about to happen. Keep it short. Example:
 
-> Pulling your Scanner posture — environment via MCP, rule inventory via the Detection Rules API, 24h alerts and log-volume from `_detections` and source-type aggregates. Read-only.
+> Pulling your Scanner posture — environment via MCP, rule inventory via the Detection Rules API, 24h alerts from `_detections`, and 24h log volume from `_usage` indexing records. Read-only and cheap: no full-tenant log scan.
 
 This skill has no writes. Then run the workflow.
 
