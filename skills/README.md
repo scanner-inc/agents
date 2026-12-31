@@ -117,7 +117,7 @@ ln -s "$(pwd)/skills" ~/.cursor/skills/scanner-soc-skills
 
 Cursor walks the linked directory recursively, so all the skills above become available in every Cursor project. Use `cp -r` instead of `ln -s` if you'd rather have an independent copy.
 
-**Cursor's GitHub remote install (UI-driven).** Open Cursor → Settings → Rules → **Add Rule → Remote Rule (Github)** and paste the URL of this repo. Cursor fetches and discovers the skills automatically.
+**Cursor's GitHub remote install (UI-driven).** Add this repo's URL as a remote skill source; see Cursor's documentation for the steps.
 
 **Per-project install.** If you only want the skills in specific Cursor projects, copy them into each project's `.cursor/skills/` directory:
 
@@ -126,7 +126,7 @@ mkdir -p .cursor/skills
 cp -r /path/to/agents/skills/* .cursor/skills/
 ```
 
-Once installed, type `/` in Cursor's Agent chat and search for the skill name (e.g. `triage-alert`, `investigate`), or invoke by description in natural language. Scanner MCP must be configured in Cursor's MCP settings — same URL/token as Claude Code; the tool surface is identical across both clients.
+Once installed, type `/` in Cursor's Agent chat and search for the skill name (e.g. `triage-alert`, `investigate`), or invoke by description in natural language. Scanner MCP must be configured in Cursor's MCP settings — same URL as Claude Code, using either OAuth or an API key; the tool surface is identical across both clients.
 
 ## Updating
 
