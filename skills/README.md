@@ -106,7 +106,7 @@ To browse, enable / disable, or uninstall later:
 
 Cursor's [Agent Skills](https://cursor.com/docs/skills) format is the same `SKILL.md` + `references/` + `scripts/` + `assets/` structure these skills already use, so no translation is needed — Cursor reads the files as-is. Cursor also explicitly auto-discovers skills from `~/.claude/skills/` and `.claude/skills/` for compatibility.
 
-Three install paths, fastest first:
+Two install paths, fastest first:
 
 **Symlink (recommended for global use).** Point Cursor's global skills directory at the cloned repo:
 
@@ -116,8 +116,6 @@ ln -s "$(pwd)/skills" ~/.cursor/skills/scanner-soc-skills
 ```
 
 Cursor walks the linked directory recursively, so all the skills above become available in every Cursor project. Use `cp -r` instead of `ln -s` if you'd rather have an independent copy.
-
-**Cursor's GitHub remote install (UI-driven).** Add this repo's URL as a remote skill source; see Cursor's documentation for the steps.
 
 **Per-project install.** If you only want the skills in specific Cursor projects, copy them into each project's `.cursor/skills/` directory:
 
